@@ -1,0 +1,696 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>☯️ 八字大運視覺化分析（修正式）</title>
+  <style>
+    /* ===== 全局樣式 ===== */
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft JhengHei", sans-serif;
+      background: linear-gradient(135deg, #f5f7fa 0%, #e4edf9 100%);
+      color: #2c3e50;
+      line-height: 1.6;
+      padding: 20px;
+      min-height: 100vh;
+    }
+
+    .container {
+      max-width: 1000px;
+      margin: 0 auto;
+    }
+
+    header {
+      text-align: center;
+      margin-bottom: 30px;
+    }
+
+    h1 {
+      font-size: 2.4rem;
+      color: #2c3e50;
+      margin: 20px 0;
+      font-weight: 700;
+    }
+
+    .subtitle {
+      color: #7f8c8d;
+      font-size: 1.1rem;
+      max-width: 600px;
+      margin: 0 auto 25px;
+    }
+
+    /* ===== 輸入表單 ===== */
+    .form-card {
+      background: white;
+      padding: 25px;
+      border-radius: 16px;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.08);
+      margin-bottom: 30px;
+    }
+
+    .form-row {
+      display: flex;
+      gap: 20px;
+      margin-bottom: 18px;
+      flex-wrap: wrap;
+    }
+
+    .form-group {
+      flex: 1;
+      min-width: 200px;
+    }
+
+    label {
+      display: block;
+      margin-bottom: 8px;
+      font-weight: 600;
+      color: #34495e;
+    }
+
+    input, select {
+      width: 100%;
+      padding: 12px;
+      border: 1px solid #ddd;
+      border-radius: 10px;
+      font-size: 1rem;
+      transition: border-color 0.3s;
+    }
+
+    input:focus, select:focus {
+      outline: none;
+      border-color: #3498db;
+      box-shadow: 0 0 0 3px rgba(52, 152, 219, 0.2);
+    }
+
+    button {
+      background: linear-gradient(135deg, #3498db, #2980b9);
+      color: white;
+      border: none;
+      padding: 14px 32px;
+      font-size: 1.1rem;
+      font-weight: 600;
+      border-radius: 12px;
+      cursor: pointer;
+      width: 100%;
+      transition: transform 0.2s, box-shadow 0.2s;
+    }
+
+    button:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 6px 15px rgba(52, 152, 219, 0.4);
+    }
+
+    /* ===== 結果區塊 ===== */
+    #result {
+      display: none;
+      background: white;
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.08);
+    }
+
+    .bazi-header {
+      background: #ecf0f1;
+      padding: 20px;
+      text-align: center;
+      font-size: 1.4rem;
+      font-weight: bold;
+      color: #2c3e50;
+      border-bottom: 1px solid #eee;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 520px;
+      background: #fff;
+    }
+
+    /* ===== 響應式 ===== */
+    @media (max-width: 600px) {
+      h1 {
+        font-size: 1.8rem;
+      }
+      .form-row {
+        flex-direction: column;
+        gap: 15px;
+      }
+      .form-group {
+        min-width: auto;
+      }
+      canvas {
+        height: 480px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>☯️ 八字大運視覺化分析（修正式）</h1>
+      <p class="subtitle">輸入出生日期與<strong>精確時辰</strong>，生成個人化命理走勢圖（結果可重現 + 時辰有效）</p>
+    </header>
+
+    <div class="form-card">
+      <div class="form-row">
+        <div class="form-group">
+          <label for="birthdate">出生日期</label>
+          <input type="date" id="birthdate" value="1990-05-15">
+        </div>
+        <div class="form-group">
+          <label for="birthtime">出生時間</label>
+          <input type="time" id="birthtime" value="09:00" step="3600">
+        </div>
+        <div class="form-group">
+          <label for="gender">性別</label>
+          <select id="gender">
+            <option value="male">男</option>
+            <option value="female">女</option>
+          </select>
+        </div>
+      </div>
+      <button onclick="runBazi()">✨ 生成八字與命運圖表</button>
+    </div>
+
+    <div id="result">
+      <div class="bazi-header" id="baziDisplay"></div>
+      <canvas id="kLineChart"></canvas>
+    </div>
+  </div>
+
+  <!-- === 核心八字計算模組（修正版：時辰有效）=== -->
+  <script>
+    const GAN = ["甲","乙","丙","丁","戊","己","庚","辛","壬","癸"];
+    const ZHI = ["子","丑","寅","卯","辰","巳","午","未","申","酉","戌","亥"];
+    const GAN_NUM = {"甲":1,"乙":2,"丙":3,"丁":4,"戊":5,"己":6,"庚":7,"辛":8,"壬":9,"癸":10};
+    const ZHI_NUM = {"子":1,"丑":2,"寅":3,"卯":4,"辰":5,"巳":6,"午":7,"未":8,"申":9,"酉":10,"戌":11,"亥":12};
+
+    const WU_XING = {
+      "甲":"木","乙":"木","丙":"火","丁":"火","戊":"土","己":"土",
+      "庚":"金","辛":"金","壬":"水","癸":"水",
+      "寅":"木","卯":"木","巳":"火","午":"火","申":"金","酉":"金",
+      "亥":"水","子":"水","辰":"土","戌":"土","丑":"土","未":"土"
+    };
+
+    const SHENG = { "木":"火", "火":"土", "土":"金", "金":"水", "水":"木" };
+    const KE = { "木":"土", "土":"水", "水":"火", "火":"金", "金":"木" };
+
+    // === 確定性偽隨機數生成器（LCG）===
+    function createSeededRandom(seed) {
+      let state = Math.abs(seed) || 1;
+      return function () {
+        state = (state * 1664525 + 1013904223) % 4294967296; // 2^32
+        return state / 4294967296;
+      };
+    }
+
+    function getYearGanZhi(y) {
+      const idx = (y - 4) % 60;
+      return GAN[idx % 10] + ZHI[idx % 12];
+    }
+
+    function getMonthGanZhi(y, m) {
+      const yearGan = GAN[(y - 4) % 10];
+      const monthZhi = ZHI[(m + 9) % 12];
+      const map = {
+        "甲": ["丙","丁","戊","己","庚","辛","壬","癸","甲","乙","丙","丁"],
+        "乙": ["戊","己","庚","辛","壬","癸","甲","乙","丙","丁","戊","己"],
+        "丙": ["庚","辛","壬","癸","甲","乙","丙","丁","戊","己","庚","辛"],
+        "丁": ["壬","癸","甲","乙","丙","丁","戊","己","庚","辛","壬","癸"],
+        "戊": ["甲","乙","丙","丁","戊","己","庚","辛","壬","癸","甲","乙"],
+        "己": ["丙","丁","戊","己","庚","辛","壬","癸","甲","乙","丙","丁"],
+        "庚": ["戊","己","庚","辛","壬","癸","甲","乙","丙","丁","戊","己"],
+        "辛": ["庚","辛","壬","癸","甲","乙","丙","丁","戊","己","庚","辛"],
+        "壬": ["庚","辛","壬","癸","甲","乙","丙","丁","戊","己","庚","辛"],
+        "癸": ["壬","癸","甲","乙","丙","丁","戊","己","庚","辛","壬","癸"]
+      };
+      return map[yearGan][(m + 9) % 12] + monthZhi;
+    }
+
+    function getDayGanZhi(y, m, d) {
+      if (m <= 2) { y--; m += 12; }
+      const a = Math.floor(y / 100);
+      const b = 2 - a + Math.floor(a / 4);
+      const jd = Math.floor(365.25 * (y + 4716)) + Math.floor(30.6001 * (m + 1)) + d + b - 1524;
+      const idx = (jd + 9) % 60;
+      return GAN[idx % 10] + ZHI[idx % 12];
+    }
+
+    function getHourGanZhi(dayGan, hour) {
+      const hourZhi = ZHI[Math.floor(hour / 2) % 12];
+      const map = {
+        "甲": ["甲","乙","丙","丁","戊","己","庚","辛","壬","癸","甲","乙"],
+        "乙": ["丙","丁","戊","己","庚","辛","壬","癸","甲","乙","丙","丁"],
+        "丙": ["戊","己","庚","辛","壬","癸","甲","乙","丙","丁","戊","己"],
+        "丁": ["庚","辛","壬","癸","甲","乙","丙","丁","戊","己","庚","辛"],
+        "戊": ["壬","癸","甲","乙","丙","丁","戊","己","庚","辛","壬","癸"],
+        "己": ["甲","乙","丙","丁","戊","己","庚","辛","壬","癸","甲","乙"],
+        "庚": ["丙","丁","戊","己","庚","辛","壬","癸","甲","乙","丙","丁"],
+        "辛": ["戊","己","庚","辛","壬","癸","甲","乙","丙","丁","戊","己"],
+        "壬": ["庚","辛","壬","癸","甲","乙","丙","丁","戊","己","庚","辛"],
+        "癸": ["壬","癸","甲","乙","丙","丁","戊","己","庚","辛","壬","癸"]
+      };
+      return map[dayGan][Math.floor(hour/2)%12] + hourZhi;
+    }
+
+    function calculateStartAge(birthY, birthM, birthD, gender) {
+      const dayGan = getDayGanZhi(birthY, birthM, birthD)[0];
+      const isYangMale = (GAN_NUM[dayGan] % 2 === 1 && gender === "male");
+      const isYinFemale = (GAN_NUM[dayGan] % 2 === 0 && gender === "female");
+      const forward = isYangMale || isYinFemale;
+
+      const JQ_DATES = [
+        null,
+        [20], [19], [21],
+        [20], [21], [21],
+        [23], [23], [23],
+        [24], [22], [22]
+      ];
+
+      let daysDiff;
+      if (forward) {
+        const nextMonth = birthM === 12 ? 1 : birthM + 1;
+        const nextJieDay = JQ_DATES[nextMonth][0];
+        const nextJieDate = new Date(birthM === 12 ? birthY + 1 : birthY, nextMonth - 1, nextJieDay);
+        const birthDate = new Date(birthY, birthM - 1, birthD);
+        daysDiff = Math.ceil((nextJieDate - birthDate) / (1000 * 60 * 60 * 24));
+      } else {
+        const prevJieDay = JQ_DATES[birthM][0];
+        const prevJieDate = new Date(birthY, birthM - 1, prevJieDay);
+        const birthDate = new Date(birthY, birthM - 1, birthD);
+        daysDiff = Math.ceil((birthDate - prevJieDate) / (1000 * 60 * 60 * 24));
+      }
+      return parseFloat((daysDiff / 3).toFixed(1));
+    }
+
+    function evaluateDaYun(daYunGZ, monthZhi) {
+      const gan = daYunGZ[0], zhi = daYunGZ[1];
+      let score = 5;
+      const TIAO_HOU = {
+        "寅": ["甲","丙","戊"], "卯": ["乙","癸"], "辰": ["乙","癸","戊"],
+        "巳": ["庚","丙","戊"], "午": ["丁","己"], "未": ["乙","丁","己"],
+        "申": ["庚","壬"], "酉": ["辛"], "戌": ["辛","丁","戊"],
+        "亥": ["甲","壬"], "子": ["癸"], "丑": ["辛","癸","己"]
+      };
+      if (TIAO_HOU[monthZhi]?.includes(gan)) score += 2;
+      if (TIAO_HOU[monthZhi]?.includes(zhi)) score += 1.5;
+      return Math.min(12, Math.max(2, score));
+    }
+
+    function calculateDaYunAccurate(birthY, birthM, birthD, gender) {
+      const monthGZ = getMonthGanZhi(birthY, birthM);
+      const monthZhi = monthGZ[1];
+      const dayGan = getDayGanZhi(birthY, birthM, birthD)[0];
+      const isYangMale = (GAN_NUM[dayGan] % 2 === 1 && gender === "male");
+      const isYinFemale = (GAN_NUM[dayGan] % 2 === 0 && gender === "female");
+      const forward = isYangMale || isYinFemale;
+
+      const monthZhiIdx = ZHI.indexOf(monthZhi);
+      const startAge = calculateStartAge(birthY, birthM, birthD, gender);
+
+      const daYunCols = [];
+      for (let i = 0; i < 6; i++) {
+        const zhiIdx = (monthZhiIdx + (forward ? i : -i) + 120) % 12;
+        const ganIdx = (zhiIdx % 5) * 2 + (forward ? 0 : 1);
+        const ganZhi = GAN[ganIdx % 10] + ZHI[zhiIdx];
+        daYunCols.push({
+          startAge: startAge + i * 10,
+          endAge: startAge + (i + 1) * 10,
+          ganZhi: ganZhi,
+          baseScore: evaluateDaYun(ganZhi, monthZhi)
+        });
+      }
+      return { daYunCols, startAge };
+    }
+
+    // ✅ 新增：根據完整八字（含時柱）計算日主綜合強度（簡化版）
+    function calculateDayMasterStrength(birthY, birthM, birthD, birthH) {
+      const dayGZ = getDayGanZhi(birthY, birthM, birthD);
+      const hourGZ = getHourGanZhi(dayGZ[0], birthH);
+      const yearGZ = getYearGanZhi(birthY);
+      const monthGZ = getMonthGanZhi(birthY, birthM);
+
+      const allGZ = [yearGZ, monthGZ, dayGZ, hourGZ];
+      const dayGan = dayGZ[0]; // 日干（代表自己）
+      const dayWX = WU_XING[dayGan];
+
+      // 計算「生扶」與「克洩」力量（簡化：只看地支藏干主氣）
+      const SUPPORT = { "木": ["木","水"], "火": ["火","木"], "土": ["土","火"], "金": ["金","土"], "水": ["水","金"] };
+      const WEAKEN  = { "木": ["金","土"], "火": ["水","金"], "土": ["木","水"], "金": ["火","木"], "水": ["土","火"] };
+
+      let supportCount = 0;
+      let weakenCount = 0;
+
+      // 遍歷四柱地支（取主氣）
+      const ZHI_MAIN = {
+        "寅":"木", "卯":"木", "巳":"火", "午":"火",
+        "申":"金", "酉":"金", "亥":"水", "子":"水",
+        "辰":"土", "戌":"土", "丑":"土", "未":"土"
+      };
+
+      for (let gz of allGZ) {
+        const zhiWX = ZHI_MAIN[gz[1]];
+        if (SUPPORT[dayWX].includes(zhiWX)) supportCount++;
+        if (WEAKEN[dayWX].includes(zhiWX))  weakenCount++;
+      }
+
+      // 日主強度：[-2, +2] → 映射到 [-0.4, +0.4] 分偏移
+      const strength = (supportCount - weakenCount) / 5;
+      return Math.max(-0.4, Math.min(0.4, strength));
+    }
+
+    // ✅ 修正：現在接收 birthH（小時），時辰會影響結果
+    function generateYearlyDataWithVolatility(birthY, birthM, birthD, birthH, gender) {
+      // 🔑 種子 now includes hour!
+      const seed = (birthY * 10000 + birthM * 100 + birthD) * 24 + birthH + (gender === 'male' ? 1 : 2);
+      const random = createSeededRandom(seed);
+
+      const { daYunCols } = calculateDaYunAccurate(birthY, birthM, birthD, gender);
+      
+      // 🔑 計算日主強度偏移（來自時辰）
+      const strengthOffset = calculateDayMasterStrength(birthY, birthM, birthD, birthH);
+
+      const yearlyData = [];
+
+      for (let age = 0; age < 60; age++) {
+        const year = birthY + age;
+        const currentDaYun = daYunCols.find(col => age >= col.startAge && age < col.endAge) || daYunCols[daYunCols.length - 1];
+        const liuNianGZ = getYearGanZhi(year);
+
+        let volatility = 0;
+        const daYunGan = currentDaYun.ganZhi[0];
+        const liuNianGan = liuNianGZ[0];
+        const daYunZhi = currentDaYun.ganZhi[1];
+        const liuNianZhi = liuNianGZ[1];
+
+        if (Math.abs(ZHI_NUM[daYunZhi] - ZHI_NUM[liuNianZhi]) === 6) volatility += 2.5; // 六沖
+        if ([["子","卯"],["寅","巳"],["申","亥"]].some(pair => 
+            (pair.includes(daYunZhi) && pair.includes(liuNianZhi)))) volatility += 2; // 相刑
+        if (Math.abs(GAN_NUM[daYunGan] - GAN_NUM[liuNianGan]) === 5) volatility += 1.5; // 天克
+
+        const dyWX = WU_XING[daYunGan] || WU_XING[daYunZhi];
+        const lnWX = WU_XING[liuNianGan] || WU_XING[liuNianZhi];
+        if (dyWX && lnWX) {
+          if (SHENG[lnWX] === dyWX) volatility -= 1.2;
+          if (KE[lnWX] === dyWX) volatility += 1.8;
+        }
+
+        // 🔑 base score 加上日主強度偏移（受時辰影響）
+        const base = currentDaYun.baseScore + strengthOffset;
+        const noise = (random() - 0.5) * 1.5;
+        const center = base + volatility + noise;
+        const range = 2 + random() * 2.5;
+        const high = center + range * (0.6 + random() * 0.4);
+        const low = center - range * (0.6 + random() * 0.4);
+        const open = low + random() * (high - low);
+        const close = low + random() * (high - low);
+
+        yearlyData.push({
+          year: year,
+          age: age,
+          ganZhi: currentDaYun.ganZhi,
+          baseScore: base,
+          trendScore: center,
+          o: open,
+          h: high,
+          l: low,
+          c: close
+        });
+      }
+      return yearlyData;
+    }
+  </script>
+
+  <!-- === 圖表繪製與互動模組（每5年標註 + 滑鼠懸停提示）=== -->
+  <script>
+    // 全域變數：用於滑鼠互動
+    let globalYearlyData = [];
+    let globalCanvasInfo = {
+      w: 0,
+      h: 0,
+      padding: { top: 30, right: 40, bottom: 70, left: 80 },
+      chartWidth: 0,
+      chartHeight: 0,
+      scaleX: 0,
+      scaleY: 0,
+      minVal: 0
+    };
+
+    function drawKLineWithTrend(canvasId, yearlyData) {
+      const canvas = document.getElementById(canvasId);
+      const ctx = canvas.getContext('2d');
+      const containerWidth = canvas.parentElement.clientWidth;
+      const w = Math.min(containerWidth, 1200);
+      const h = canvas.clientHeight;
+      canvas.width = w;
+      canvas.height = h;
+      ctx.clearRect(0, 0, w, h);
+
+      const padding = { top: 30, right: 40, bottom: 70, left: 80 };
+      const chartWidth = w - padding.left - padding.right;
+      const chartHeight = h - padding.top - padding.bottom;
+
+      const kData = yearlyData;
+
+      const allValues = kData.flatMap(d => [d.h, d.l]);
+      const minVal = Math.min(...allValues);
+      const maxVal = Math.max(...allValues);
+      const scaleY = chartHeight / (maxVal - minVal);
+      const scaleX = chartWidth / kData.length;
+
+      // 儲存全域資訊供滑鼠互動使用
+      globalYearlyData = yearlyData;
+      globalCanvasInfo = { w, h, padding, chartWidth, chartHeight, scaleX, scaleY, minVal };
+
+      // Y 軸刻度（每 0.5 一分）
+      ctx.font = "12px -apple-system, BlinkMacSystemFont, 'Microsoft JhengHei', sans-serif";
+      ctx.fillStyle = "#666";
+      ctx.textAlign = "right";
+      const step = 0.5;
+      const start = Math.floor(minVal / step) * step;
+      const end = Math.ceil(maxVal / step) * step;
+      for (let val = start; val <= end; val += step) {
+        if (val < minVal - 0.1 || val > maxVal + 0.1) continue;
+        const y = padding.top + chartHeight - (val - minVal) * scaleY;
+        ctx.fillText(val.toFixed(1), padding.left - 10, y + 4);
+        ctx.strokeStyle = "#f0f0f0";
+        ctx.beginPath();
+        ctx.moveTo(padding.left, y);
+        ctx.lineTo(padding.left + chartWidth, y);
+        ctx.stroke();
+      }
+
+      // ✅ X 軸刻度：每 5 年標一次
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#333";
+      for (let i = 0; i < kData.length; i += 5) {
+        const x = padding.left + i * scaleX;
+        ctx.fillText(kData[i].year, x, h - 20);
+      }
+
+      // 繪製 K 線
+      kData.forEach((d, i) => {
+        const x = padding.left + i * scaleX;
+        const yHigh = padding.top + chartHeight - (d.h - minVal) * scaleY;
+        const yLow = padding.top + chartHeight - (d.l - minVal) * scaleY;
+        const yOpen = padding.top + chartHeight - (d.o - minVal) * scaleY;
+        const yClose = padding.top + chartHeight - (d.c - minVal) * scaleY;
+
+        ctx.strokeStyle = "#aaa";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(x, yHigh);
+        ctx.lineTo(x, yLow);
+        ctx.stroke();
+
+        const isUp = d.c >= d.o;
+        ctx.fillStyle = isUp ? "rgba(231, 76, 60, 0.9)" : "rgba(46, 204, 113, 0.9)";
+        const rectWidth = Math.max(1.5, scaleX * 0.8);
+        const rectHeight = Math.abs(yClose - yOpen) || 2;
+        const rectX = x - rectWidth / 2;
+        const rectY = Math.min(yOpen, yClose);
+        ctx.fillRect(rectX, rectY, rectWidth, rectHeight);
+      });
+
+      // 趨勢曲線（跟隨 trendScore）
+      ctx.beginPath();
+      ctx.strokeStyle = "#3498db";
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([7, 5]);
+      yearlyData.forEach((d, i) => {
+        const x = padding.left + i * scaleX;
+        const y = padding.top + chartHeight - (d.trendScore - minVal) * scaleY;
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // 圖例
+      ctx.fillStyle = "#3498db";
+      ctx.fillText("● 運勢波動曲線", w - 130, 35);
+      ctx.fillStyle = "#e74c3c";
+      ctx.fillRect(w - 130, 50, 14, 14);
+      ctx.fillStyle = "#2ecc71";
+      ctx.fillRect(w - 130, 68, 14, 14);
+      ctx.fillStyle = "#333";
+      ctx.font = "12px sans-serif";
+      ctx.fillText("K 線（紅漲綠跌）", w - 112, 60);
+
+      // 座標軸標籤
+      ctx.textAlign = "center";
+      ctx.font = "14px -apple-system, BlinkMacSystemFont, 'Microsoft JhengHei', sans-serif";
+      ctx.fillStyle = "#555";
+      ctx.fillText("流年（西元年份）", w / 2, h - 5);
+
+      ctx.save();
+      ctx.translate(20, h / 2);
+      ctx.rotate(-Math.PI / 2);
+      ctx.textAlign = "center";
+      ctx.fillText("運勢分數（越高越順，每 0.5 一分）", 0, 0);
+      ctx.restore();
+    }
+
+    // ✅ 滑鼠懸停提示功能
+    function initCanvasHover() {
+      const canvas = document.getElementById('kLineChart');
+      let tooltipIndex = -1;
+
+      canvas.addEventListener('mousemove', (e) => {
+        const rect = canvas.getBoundingClientRect();
+        const mouseX = e.clientX - rect.left;
+        const mouseY = e.clientY - rect.top;
+
+        const { padding, scaleX, chartWidth } = globalCanvasInfo;
+        const dataLen = globalYearlyData.length;
+
+        if (mouseX < padding.left || mouseX > padding.left + chartWidth ||
+            mouseY < globalCanvasInfo.padding.top || 
+            mouseY > canvas.height - globalCanvasInfo.padding.bottom) {
+          if (tooltipIndex !== -1) {
+            tooltipIndex = -1;
+            redrawCanvas();
+          }
+          return;
+        }
+
+        const indexFloat = (mouseX - padding.left) / scaleX;
+        const index = Math.round(indexFloat);
+        if (index >= 0 && index < dataLen) {
+          if (tooltipIndex !== index) {
+            tooltipIndex = index;
+            redrawCanvas(tooltipIndex);
+          }
+        } else {
+          if (tooltipIndex !== -1) {
+            tooltipIndex = -1;
+            redrawCanvas();
+          }
+        }
+      });
+
+      canvas.addEventListener('mouseleave', () => {
+        if (tooltipIndex !== -1) {
+          tooltipIndex = -1;
+          redrawCanvas();
+        }
+      });
+
+      function redrawCanvas(highlightIndex = -1) {
+        const resultDiv = document.getElementById('result');
+        if (resultDiv.style.display !== 'block') return;
+        
+        const birthdate = document.getElementById("birthdate").value;
+        const birthtime = document.getElementById("birthtime").value;
+        const gender = document.getElementById("gender").value;
+        if (!birthdate || !birthtime) return;
+
+        const [y, m, d] = birthdate.split("-").map(Number);
+        const [h] = birthtime.split(":").map(Number);
+        const yearlyData = generateYearlyDataWithVolatility(y, m, d, h, gender);
+        drawKLineWithTrend('kLineChart', yearlyData);
+
+        if (highlightIndex >= 0 && highlightIndex < yearlyData.length) {
+          drawTooltip(highlightIndex, yearlyData[highlightIndex]);
+        }
+      }
+
+      function drawTooltip(index, data) {
+        const canvas = document.getElementById('kLineChart');
+        const ctx = canvas.getContext('2d');
+        const { padding, scaleX, scaleY, minVal, chartHeight } = globalCanvasInfo;
+
+        const x = padding.left + index * scaleX;
+        const y = padding.top + chartHeight - (data.trendScore - minVal) * scaleY - 10;
+
+        const textLines = [
+          `年份：${data.year}（${data.age}歲）`,
+          `大運：${data.ganZhi}`,
+          `開盤：${data.o.toFixed(2)}`,
+          `最高：${data.h.toFixed(2)}`,
+          `最低：${data.l.toFixed(2)}`,
+          `收盤：${data.c.toFixed(2)}`,
+          `趨勢分：${data.trendScore.toFixed(2)}`
+        ];
+
+        ctx.font = "12px -apple-system, BlinkMacSystemFont, 'Microsoft JhengHei', sans-serif";
+        const widths = textLines.map(line => ctx.measureText(line).width);
+        const maxWidth = Math.max(...widths, 100);
+        const lineHeight = 18;
+        const height = textLines.length * lineHeight + 8;
+
+        ctx.fillStyle = "rgba(0, 0, 0, 0.85)";
+        ctx.strokeStyle = "#3498db";
+        ctx.lineWidth = 2;
+        const tipX = Math.min(x + 10, canvas.width - maxWidth - 10);
+        const tipY = Math.max(20, Math.min(y - height - 5, canvas.height - height - 10));
+        ctx.fillRect(tipX, tipY, maxWidth + 12, height);
+        ctx.strokeRect(tipX, tipY, maxWidth + 12, height);
+
+        ctx.fillStyle = "#ffffff";
+        ctx.textAlign = "left";
+        textLines.forEach((line, i) => {
+          ctx.fillText(line, tipX + 6, tipY + 16 + i * lineHeight);
+        });
+      }
+    }
+
+    window.addEventListener('load', () => {
+      initCanvasHover();
+    });
+
+    // ✅ 修正：傳入 birthH（小時）
+    function runBazi() {
+      const birthdate = document.getElementById("birthdate").value;
+      const birthtime = document.getElementById("birthtime").value;
+      const gender = document.getElementById("gender").value;
+
+      if (!birthdate || !birthtime) {
+        alert("請輸入完整日期與時間！");
+        return;
+      }
+
+      const [y, m, d] = birthdate.split("-").map(Number);
+      const [h] = birthtime.split(":").map(Number); // h 是 0~23 的整數
+
+      const yearGZ = getYearGanZhi(y);
+      const monthGZ = getMonthGanZhi(y, m);
+      const dayGZ = getDayGanZhi(y, m, d);
+      const hourGZ = getHourGanZhi(dayGZ[0], h);
+      const bazi = `${yearGZ} ${monthGZ} ${dayGZ} ${hourGZ}`;
+
+      document.getElementById("baziDisplay").innerText = `您的八字：${bazi}`;
+      document.getElementById("result").style.display = "block";
+
+      // 🔑 傳入 h
+      const yearlyData = generateYearlyDataWithVolatility(y, m, d, h, gender);
+      drawKLineWithTrend('kLineChart', yearlyData);
+    }
+  </script>
+</body>
+</html>
